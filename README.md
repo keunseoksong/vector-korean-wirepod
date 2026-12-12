@@ -38,6 +38,62 @@ VectorPod.exe            # 더블클릭 → UAC 예 (관리자 매니페스트: 
 ```
 설정 형식은 `config/settings.example.json` 참고. 실제 `settings.json`은 첫 실행 때 생성된다.
 
+## 기능 상세
+
+### 1) 음성 대화 (자유 대화)
+
+로봇이 말을 듣고 텍스트로 바꾸면 chipper가 두 갈래로 처리한다.
+
+1. **내장 인텐트 매칭** — 54개의 ko-KR 인텐트 중 하나에 걸리면 로봇이 즉시 자기 동작으로 반응한다(아래 표).
+2. **지식/잡담 경로** — 인텐트에 안 걸리면 `kgsim`이 OpenAI 호환 요청을 만들어 **로컬 브리지**
+   (`/vector/v1`, `:8778`)로 보내고, 돌아온 문장을 **외부 TTS**(`:8791`)로 합성해 로봇 스피커로 재생한다.
+   대화 기록은 **로봇 ESN 단위**로 유지돼서(`Remember`) 같은 로봇과 이어서 말할 수 있다.
+
+음성 인식은 외부 STT(`:8792`, PCM16 16 kHz)를 쓴다. 인터넷 없이 로컬 GPU 박스만으로 한 바퀴가 돈다
+(로봇 인증만 로컬에서 끝나면 이후 클라우드가 필요 없다).
+
+> 답변은 **2~3문장**이 적당하다. 로봇 TTS는 문장 단위로 끊어 재생하므로 길면 체감 지연이 커진다.
+
+### 2) 내장 인텐트 54종 (ko-KR)
+
+| 분류 | 예시(발화) |
+|---|---|
+| 인사·기념일 | "안녕", "좋은 아침", "잘 자", "잘 가", "새해 복 많이 받아" |
+| 정보 | 날씨, 현재 시각, **타이머 설정/남은 시간**, 지식 질문("…가 뭐야?") |
+| 사진 | "사진 찍어" (`intent_photo_take_extend`) |
+| 메시지 | 녹음하기 / 녹음 재생 (`intent_message_recordmessage/playmessage`) |
+| 놀이 | 큐브 굴리기·집기·가져오기·찾기, 아무 트릭, 부딪히기(fist bump), 윌리, 숨바꼭질(keep away), **블랙잭(hit/stand)** |
+| 표현 | 춤춰, 사랑해, 칭찬, 욕, 사과, "나 봐", 이리 와, 조용히, 닥쳐 |
+| 제어 | 볼륨 올리기/내리기/레벨, 앞으로·뒤로·좌회전·우회전·돌아, 잠자기, 충전기, 무음, **눈 색 바꾸기**, 전역 정지, 긍정/부정 |
+| 이름 | "내 이름 뭐야", 이름 등록/변경 |
+
+인텐트 데이터는 `chipper/intent-data/ko-KR.json`이고, 영어(en-US, 55개) 대비 **한국어 발화 문형만** 남긴 형태다.
+
+### 3) 사람 얼굴 등록
+
+chipper의 SDK 앱 경로가 로봇의 얼굴 등록 API를 그대로 노출한다 —
+`RequestEnrolledNames`(등록된 이름 조회), `UpdateEnrolledFaceByID`(이름 지정·변경), `EraseEnrolledFaceByID`(삭제).
+등록해 두면 로봇이 사람을 알아보고 이름으로 반응한다.
+
+### 4) 음악 재생은 **없다** (의도적)
+
+Vector의 인텐트 목록에 음악 재생이 없고, 이 스택에서도 넣지 않았다. 음악은
+[`stackchan-korean-robot`](https://github.com/keunseoksong/stackchan-korean-robot)(가사·LED·머리 자세)와
+[`local-voice-assistant`](https://github.com/keunseoksong/local-voice-assistant)(브리지 `/music/*`)가 담당한다.
+Vector는 **대화·표정·몸짓·놀이** 쪽에 집중한다.
+
+### 5) 연동 포트
+
+| 포트 | 위치 | 용도 |
+|---|---|---|
+| 443 | 이 PC | 로봇이 접속하는 pod HTTPS(자체 인증서) |
+| 8099 | 이 PC | 트레이 설정 GUI |
+| 8080 | 이 PC | chipper 웹 UI(지식 그래프·인격 설정) |
+| 8791 / 8792 | GPU 박스 | TTS / STT |
+| 8778 | bc-250 | LLM 브리지(`/vector/v1`) |
+
+디버깅: `bridge/vector_capture_proxy.py`로 로봇 오디오 스트림을 잡아 STT 경로를 확인할 수 있다.
+
 ## 인증은 정식 wire-pod으로 (권장)
 
 패치 빌드로 처음부터 온보딩을 밀어붙이면 인증 단계(로봇 승인·인증서 발급)에서 꼬이기 쉽다.
@@ -119,6 +175,63 @@ VectorPod.exe            # double-click, accept UAC (admin manifest: needs :443)
 ```
 
 `config/settings.example.json` shows the shape. The live `settings.json` is created on first run.
+
+### Feature details
+
+#### 1) Voice conversation (free-form)
+
+When the robot hears speech and chipper has text, it takes one of two paths:
+
+1. **Built-in intent match** — one of 54 ko-KR intents fires and the robot reacts with its own behaviour (table below).
+2. **Knowledge / small-talk path** — if no intent matches, `kgsim` builds an OpenAI-compatible request and sends it
+   to the **local bridge** (`/vector/v1`, `:8778`); the reply text is synthesised by the **external TTS** (`:8791`)
+   and played on the robot speaker. Chat history is kept **per robot ESN** (`Remember`), so you can continue a
+   conversation with the same robot.
+
+Speech recognition uses the external STT (`:8792`, PCM16 16 kHz). The whole loop runs on a local GPU box —
+no cloud is needed once the robot is authenticated locally.
+
+> Keep replies to **2–3 sentences**: the robot speaks sentence by sentence, so long answers feel slow.
+
+#### 2) 54 built-in intents (ko-KR)
+
+| Group | Examples |
+|---|---|
+| Greetings / holidays | hello, good morning, good night, goodbye, happy new year |
+| Information | weather, current time, **set a timer / time left**, knowledge question ("what is …?") |
+| Photo | "take a photo" (`intent_photo_take_extend`) |
+| Messages | record a message / play it back (`intent_message_recordmessage/playmessage`) |
+| Play | roll / pick up / fetch / find the cube, any trick, fist bump, pop a wheelie, keep away, **blackjack (hit/stand)** |
+| Expression | dance, love you, praise, abuse, apologize, look at me, come here, be quiet, shut up |
+| Control | volume up/down/level, forward, back up, turn left/right, turn around, sleep, charger, mute, **eye colour**, global stop, yes/no |
+| Identity | "what's my name", name enrolment |
+
+The data lives in `chipper/intent-data/ko-KR.json` — the Korean phrasing of the same 55-intent set as en-US.
+
+#### 3) Face enrolment
+
+chipper's SDK-app path exposes the robot's face-enrolment API directly: `RequestEnrolledNames`,
+`UpdateEnrolledFaceByID` (assign/rename), `EraseEnrolledFaceByID` (delete). Once enrolled, the robot recognises
+people and reacts by name.
+
+#### 4) No music playback — by design
+
+There is no music intent on Vector and none was added here. Music lives in
+[`stackchan-korean-robot`](https://github.com/keunseoksong/stackchan-korean-robot) (lyrics, LED, head pose) and
+[`local-voice-assistant`](https://github.com/keunseoksong/local-voice-assistant) (bridge `/music/*`).
+Vector is kept for conversation, expressions, movement and play.
+
+#### 5) Ports
+
+| Port | Where | Purpose |
+|---|---|---|
+| 443 | this PC | pod HTTPS the robot connects to (own certificates) |
+| 8099 | this PC | tray settings GUI |
+| 8080 | this PC | chipper web UI (knowledge graph / persona) |
+| 8791 / 8792 | GPU box | TTS / STT |
+| 8778 | bc-250 | LLM bridge (`/vector/v1`) |
+
+Debugging: `bridge/vector_capture_proxy.py` captures the robot audio stream so you can inspect the STT path.
 
 ### Authentication: use the official wire-pod first (recommended)
 
