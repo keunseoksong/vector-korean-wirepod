@@ -71,6 +71,9 @@ VectorPod.exe            # 더블클릭 → UAC 예 (관리자 매니페스트: 
 `chipper-src.zip` 안에서 `wire-pod/chipper`로 들어가 빌드한다.
 
 ## 함정
+- **인증을 패치 빌드로 시도하지 말 것** — 위 "인증은 정식 wire-pod으로" 절차를 따른다.
+  정식 wire-pod으로 온보딩을 끝낸 뒤 `certs/`·`jdocs/`만 복사하고 정식 빌드는 언인스톨한다.
+  패치 빌드로 온보딩을 밀면 로봇 승인·인증서 발급 단계에서 꼬이기 쉽다.
 - chipper는 **자기 폴더를 CWD**로 해야 한다(`./jdocs`, `../certs`, `./vosk` 상대경로).
 - 설치 폴더를 옮기면 인증서 경로·방화벽/VPN 예외를 다시 잡아야 한다.
 - 같은 네트워크에서 pod 두 개를 동시에 띄우면 mDNS·:443이 충돌한다.
@@ -151,6 +154,15 @@ then copy the resulting identity into this patched build.**
 
 See [`docs/BUILD_DEPS.txt`](docs/BUILD_DEPS.txt): Go 1.27.4 + MSYS2 mingw64 GCC (CGO on) +
 `rsrc` for the manifest. `chipper-src.zip` contains its own `go.mod`; build inside `wire-pod/chipper`.
+
+### Pitfalls
+
+- **Never authenticate with the patched build** — follow the *Authentication* section above: finish
+  onboarding on the official wire-pod, copy `certs/` and `jdocs/`, then uninstall it. Pushing onboarding
+  through the patched build tends to fail at the robot-approval / certificate step.
+- chipper must run with its own directory as CWD (`./jdocs`, `../certs`, `./vosk` are relative paths).
+- Moving the install folder invalidates the certificate paths and the VPN/firewall exceptions.
+- Two pods on the same network collide on :443 and mDNS.
 
 ### Related repositories
 - [`local-voice-server`](https://github.com/keunseoksong/local-voice-server) — TTS `:8791` / STT `:8792`
