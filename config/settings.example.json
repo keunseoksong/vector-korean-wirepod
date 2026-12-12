@@ -1,0 +1,11 @@
+{
+  "tts_url": "http://<GPU2080>:8791/v1/audio/speech",
+  "tts_stream_url": "http://<GPU2080>:8791/v1/audio/speech_stream",
+  "stt_url": "http://<GPU2080>:8792/transcribe",
+  "llm_endpoint": "http://<BC250>:8778/vector/v1",
+  "llm_model": "koboldcpp/<your-model>",
+  "llm_key": "",
+  "temp": 0.9,
+  "top_p": 0.95,
+  "stt_language": "ko-KR"
+}

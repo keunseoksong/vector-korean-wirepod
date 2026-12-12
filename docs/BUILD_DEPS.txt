@@ -1,0 +1,70 @@
+Vector wire-pod — 빌드 의존성 목록
+========================================
+생성 2026-12-05 04:12 · 3540 (Windows 11) · Vector ESN <ESN>
+
+이 폴더(source)는 재빌드용 소스입니다. 실행본은 상위 폴더의 VectorPod.exe / wire-pod\chipper 입니다.
+※ venv·Go 모듈 캐시는 넣지 않았습니다. 아래 목록만 있으면 같은 바이너리를 다시 만들 수 있습니다.
+
+1. 툴체인 (실측)
+----------------------------------------
+  Go       : go version go1.27.4 windows/amd64
+  GCC      : gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+             경로 C:\msys64\mingw64\bin   (MSYS2 mingw64 — CGO 필수)
+  rsrc     : go install github.com/akavel/rsrc@latest  (v0.10.2)
+             관리자 매니페스트 + 아이콘 → rsrc.syso 생성용
+
+2. 트레이 앱 (VectorPod.exe) — Go 의존성 16개
+   출처: `go version -m VectorPod.exe` (exe에 박힌 빌드 정보, 네트워크 불필요)
+----------------------------------------
+  vectorwirepodtray (devel)
+  github.com/cenkalti/backoff v2.2.1+incompatible
+  github.com/getlantern/context v0.0.0-20190109183933-c447772a6520
+  github.com/getlantern/errors v0.0.0-20190325191628-abdb3e3e36f7
+  github.com/getlantern/golog v0.0.0-20190830074920-4ef2e798c2d7
+  github.com/getlantern/hex v0.0.0-20190417191902-c6586a6fe0b7
+  github.com/getlantern/hidden v0.0.0-20190325191715-f02dbb02be55
+  github.com/getlantern/ops v0.0.0-20190325191751-d70cb0d6f85f
+  github.com/getlantern/systray v1.2.2
+  github.com/go-stack/stack v1.8.0
+  github.com/grandcat/zeroconf v1.0.0
+  github.com/miekg/dns v1.1.27
+  github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c
+  golang.org/x/crypto v0.0.0-20191011191535-87dc89f01550
+  golang.org/x/net v0.0.0-20200114155413-6afb5195e5aa
+  golang.org/x/sys v0.1.0
+
+3. chipper.exe — Go + CGO(vosk)
+----------------------------------------
+  소스 : D:\Ai_Model\Vector_Wire_pod\원본\wire-pod-1218\chipper
+         (커밋 11e7b22 · 앱 버전 v1.2.18 · 패키지 ./cmd/external)
+  CGO 라이브러리 : D:\Ai_Model\Vector_Wire_pod\원본\vosk-win64
+     
+
+  빌드 환경 (필수):
+    set CGO_ENABLED=1
+    set CC=gcc
+    set CGO_CFLAGS=-ID:\Ai_Model\Vector_Wire_pod\원본\vosk-win64
+    set CGO_LDFLAGS=-LD:\Ai_Model\Vector_Wire_pod\원본\vosk-win64 -lvosk
+    set PATH=C:\msys64\mingw64\bin;C:\Program Files\Go\bin;%PATH%
+    set GOPROXY=https://mirrors.aliyun.com/goproxy/,https://goproxy.cn,direct
+
+  빌드 명령 (chipper 폴더에서):
+    go build -o <이 폴더>\wire-pod\chipper\chipper.exe ./cmd/external
+
+4. 런타임 DLL (chipper.exe 옆에 있어야 실행됨 — exe만 교체할 때 같이 복사)
+----------------------------------------
+  libgcc_s_seh-1.dll, libstdc++-6.dll, libwinpthread-1.dll, libogg-0.dll,
+  libopus-0.dll, libopusfile-0.dll, libzstd.dll, libvosk.dll, zlib1.dll
+
+5. 재빌드 절차
+----------------------------------------
+  1) 트레이 종료 (443 포트·exe 잠금 해제)
+  2) build_tray.bat  → VectorPod.exe (go mod tidy + go build, 약 3초)
+  3) chipper: 위 3번 환경으로 go build (약 30초)
+  4) 앱 재실행 → 트레이 → chipper 재시작
+
+6. 런타임 설정 (빌드와 무관)
+----------------------------------------
+  settings.json  : TTS/STT/LLM 주소 (트레이 설정 페이지 127.0.0.1:8099)
+  wire-pod\chipper\apiConfig.json : 페르소나(openai_prompt)·STT 언어
+  wire-pod\chipper\intent-data\ko-KR.json : requiresexact=true 필수(부분매칭이 LLM 가로챔)
