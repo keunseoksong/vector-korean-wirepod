@@ -38,6 +38,29 @@ VectorPod.exe            # 더블클릭 → UAC 예 (관리자 매니페스트: 
 ```
 설정 형식은 `config/settings.example.json` 참고. 실제 `settings.json`은 첫 실행 때 생성된다.
 
+## 인증은 정식 wire-pod으로 (권장)
+
+패치 빌드로 처음부터 온보딩을 밀어붙이면 인증 단계(로봇 승인·인증서 발급)에서 꼬이기 쉽다.
+**인증만 정식 wire-pod으로 끝내고, 그 결과물(로봇 신원)을 이 패치 빌드로 복사**하는 편이 가장 원만하다.
+
+1. **정식 wire-pod 설치** — [wire-pod 릴리스](https://github.com/kercre123/wire-pod)를 다른 폴더에 두고 실행한다
+   (chipper + 웹 UI). 이 단계에서는 이 저장소의 패치 빌드를 쓰지 않는다.
+2. **로봇 인증 완료** — 웹 UI(`http://localhost:8080`)에서 Vector 온보딩을 끝까지 진행한다.
+   이때 로봇 ESN 기준으로 `certs/`(로봇별 인증서)와 `jdocs/`(인증·설정 데이터)가 생성된다.
+3. **인증 산출물 복사** — 두 폴더를 이 패치 빌드의 같은 위치로 그대로 복사한다.
+   chipper는 CWD 기준 `./jdocs`, `../certs`를 보므로, 실행 폴더 구조를 정식 빌드와 같게 맞추면 된다.
+   ```
+   <정식 wire-pod>\chipper\jdocs\   ->   <패치 빌드>\chipper\jdocs\
+   <정식 wire-pod>\certs\           ->   <패치 빌드>\certs\
+   ```
+4. **정식 wire-pod 언인스톨** — 복사가 끝나면 정식 빌드는 서비스 중지 후 **언인스톨(폴더 제거)하는 것이 가장 깔끔하다**.
+   :443과 mDNS를 두 빌드가 동시에 잡으면 충돌하고, 어차피 이 패치 빌드가 같은 역할을 대신한다.
+5. **패치 빌드 실행·확인** — `VectorPod.exe` 실행 → 로봇이 재온보딩 없이 접속하면 성공이다.
+   `apiConfig.pastinitialsetup`이 유지되므로 재부팅 후에도 온보딩을 다시 타지 않는다.
+
+> `certs/`·`jdocs/`는 **로봇 개체의 신원**이다. 백업은 하되 공유·배포하지 말 것.
+> 인증을 다시 해야 할 때는 위 1~2단계부터 그대로 반복하면 된다.
+
 ## 포함하지 않는 것
 - `certs/`, `jdocs/`, `vosk/` — 로봇별 신원·인증 데이터라 로컬 생성/다운로드.
 - 페르소나(Knowledge Graph 프롬프트) — 사용자 로컬 설정.
@@ -93,6 +116,30 @@ VectorPod.exe            # double-click, accept UAC (admin manifest: needs :443)
 ```
 
 `config/settings.example.json` shows the shape. The live `settings.json` is created on first run.
+
+### Authentication: use the official wire-pod first (recommended)
+
+Driving onboarding through the patched build tends to snag on the auth step (robot approval +
+certificate issuance). The path of least resistance is: **authenticate with the official wire-pod,
+then copy the resulting identity into this patched build.**
+
+1. **Install the official wire-pod** — run a [wire-pod release](https://github.com/kercre123/wire-pod)
+   (chipper + web UI) from a separate folder. Do not use this repository's patched build yet.
+2. **Finish robot authentication** — complete Vector onboarding in the web UI (`http://localhost:8080`).
+   This creates `certs/` (per-robot certificates) and `jdocs/` (authorization/config data) keyed to the robot ESN.
+3. **Copy the auth artifacts** into the patched build at the same relative positions
+   (chipper resolves `./jdocs` and `../certs` relative to its CWD):
+   ```
+   <official wire-pod>\chipper\jdocs\   ->   <patched build>\chipper\jdocs\
+   <official wire-pod>\certs\           ->   <patched build>\certs\
+   ```
+4. **Uninstall the official wire-pod** — stop its service and remove the folder; that is the cleanest end state.
+   Two builds competing for :443 and mDNS will collide, and the patched build replaces it anyway.
+5. **Run the patched build** — start `VectorPod.exe`; if the robot connects without re-onboarding, it worked.
+   `apiConfig.pastinitialsetup` keeps it from re-running onboarding after a reboot.
+
+> `certs/` and `jdocs/` are **the robot's identity**. Back them up, never publish or share them.
+> To re-authenticate later, just repeat steps 1–2.
 
 ### Not included (deliberately)
 
