@@ -1,4 +1,60 @@
+> 🤖 **AI 작성 문서 / AI-generated documentation**
+> 이 문서는 **AI 에이전트**가 코드·로그·실측값을 근거로 작성했습니다. 내용이 실제 동작과 다르면 코드를 우선하세요.
+> This README was written by an **AI agent** from the actual code and measured logs. When in doubt, trust the code.
+
+---
+
 # vector-korean-wirepod
+
+---
+
+# 🇰🇷 한국어
+
+## 개요
+클라우드가 죽은 **Anki Vector**(2019년 하드웨어)를 로컬 스택으로 되살려 한국어 컴패니언으로 쓰는 프로젝트다.
+
+| 계층 | 내용 | 언어 |
+|---|---|---|
+| `tray/` | `VectorPod` — 트레이 런처. 로봇용 자체 HTTPS :443, mDNS 광고, 인증서 처리, 설정 창(:8099), chipper 감독 | Go |
+| `chipper/chipper-src.zip` | [wire-pod](https://github.com/kercre123/wire-pod) **chipper** 패치 소스(v1.2.18 / `11e7b22`) | Go |
+
+`bridge/vector_capture_proxy.py`는 로봇 오디오 스트림을 잡아 STT 경로를 디버깅할 때 쓰는 보조 스크립트다.
+
+## 들어간 한국어 패치 4가지
+1. **intent 언어** — 의도 그래프가 en-US만 보던 것을 `ko-KR` 키프레이즈(2자 이상)까지 매칭.
+2. **외부 STT 언어 강제** — `preqs/server.go`에서 외부 STT 요청 언어를 `en-US`로 고정(로컬 STT가 자동 감지하므로).
+3. **`kgsim.go` 무응답 수정** — 한국어 응답이 마침표로 끝나지 않으면 upstream이 `.`로 잘라 `no response`가 되던 문제.
+4. **`apiConfig.pastinitialsetup` 인증 유지** — 없으면 재부팅 후 로봇이 온보딩을 다시 탄다.
+
+## 설정
+```
+VectorPod.exe            # 더블클릭 → UAC 예 (관리자 매니페스트: :443 사용)
+  트레이 → 설정(접속 경로) → http://127.0.0.1:8099
+      TTS     http://<GPU2080>:8791/v1/audio/speech
+      TTS-스  http://<GPU2080>:8791/v1/audio/speech_stream
+      STT     http://<GPU2080>:8792/transcribe
+      LLM     http://<BC250>:8778/vector/v1
+  트레이 → 웹 UI(http://localhost:8080) → Knowledge Graph   # 인격은 여기(로컬)
+```
+설정 형식은 `config/settings.example.json` 참고. 실제 `settings.json`은 첫 실행 때 생성된다.
+
+## 포함하지 않는 것
+- `certs/`, `jdocs/`, `vosk/` — 로봇별 신원·인증 데이터라 로컬 생성/다운로드.
+- 페르소나(Knowledge Graph 프롬프트) — 사용자 로컬 설정.
+- 빌드 산출물(`VectorPod.exe`, `chipper.exe`), venv, Go 모듈 캐시.
+
+## 빌드
+`docs/BUILD_DEPS.txt` 참고 — Go 1.27.4 + MSYS2 mingw64 GCC(CGO 필수) + `rsrc`(매니페스트).
+`chipper-src.zip` 안에서 `wire-pod/chipper`로 들어가 빌드한다.
+
+## 함정
+- chipper는 **자기 폴더를 CWD**로 해야 한다(`./jdocs`, `../certs`, `./vosk` 상대경로).
+- 설치 폴더를 옮기면 인증서 경로·방화벽/VPN 예외를 다시 잡아야 한다.
+- 같은 네트워크에서 pod 두 개를 동시에 띄우면 mDNS·:443이 충돌한다.
+
+---
+
+# 🇬🇧 English
 
 Reviving an **Anki Vector** (2019 hardware, dead cloud) as a Korean-speaking desktop companion.
 
@@ -12,7 +68,7 @@ Two layers:
 `bridge/vector_capture_proxy.py` is an optional Python helper that captures Vector's audio stream
 for debugging the STT path.
 
-## Korean patches carried in `chipper-src.zip`
+### Korean patches carried in `chipper-src.zip`
 
 1. **Intent language** — intent graph matches `ko-KR` keyphrases (2+ characters) instead of en-US only.
 2. **External STT language** — `preqs/server.go` forces the wire-pod "external STT" request language to
@@ -24,7 +80,7 @@ for debugging the STT path.
 
 > Only the patch matters: the zip is a full source tree so it can be rebuilt standalone.
 
-## Setup
+### Setup
 
 ```
 VectorPod.exe            # double-click, accept UAC (admin manifest: needs :443)
@@ -38,18 +94,18 @@ VectorPod.exe            # double-click, accept UAC (admin manifest: needs :443)
 
 `config/settings.example.json` shows the shape. The live `settings.json` is created on first run.
 
-## Not included (deliberately)
+### Not included (deliberately)
 
 - `certs/`, `jdocs/`, `vosk/` models — generated/downloaded locally; they carry per-robot identity.
 - Persona / knowledge-graph prompt — user-local configuration.
 - Built binaries (`VectorPod.exe`, `wire-pod/chipper/chipper.exe`), venvs, Go module cache.
 
-## Build
+### Build
 
 See [`docs/BUILD_DEPS.txt`](docs/BUILD_DEPS.txt): Go 1.27.4 + MSYS2 mingw64 GCC (CGO on) +
 `rsrc` for the manifest. `chipper-src.zip` contains its own `go.mod`; build inside `wire-pod/chipper`.
 
-## Related repositories
+### Related repositories
 - [`local-voice-server`](https://github.com/keunseoksong/local-voice-server) — TTS `:8791` / STT `:8792`
 - [`local-voice-assistant`](https://github.com/keunseoksong/local-voice-assistant) — LLM bridge `:8778` (`/vector/v1`)
 
