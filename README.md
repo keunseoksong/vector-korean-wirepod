@@ -20,11 +20,14 @@
 
 `bridge/vector_capture_proxy.py`는 로봇 오디오 스트림을 잡아 STT 경로를 디버깅할 때 쓰는 보조 스크립트다.
 
-## 들어간 한국어 패치 4가지
+## 들어간 패치 5가지
 1. **intent 언어** — 의도 그래프가 en-US만 보던 것을 `ko-KR` 키프레이즈(2자 이상)까지 매칭.
 2. **외부 STT 언어 강제** — `preqs/server.go`에서 외부 STT 요청 언어를 `en-US`로 고정(로컬 STT가 자동 감지하므로).
 3. **`kgsim.go` 무응답 수정** — 한국어 응답이 마침표로 끝나지 않으면 upstream이 `.`로 잘라 `no response`가 되던 문제.
 4. **`apiConfig.pastinitialsetup` 인증 유지** — 없으면 재부팅 후 로봇이 온보딩을 다시 탄다.
+5. **음악 명령 + 스트리밍** — `kgsim_cmds.go`에 `HandleMusicCommand`/`DoPlayMusic`/`StopMusic` 추가,
+   `intent_graph.go`에서 LLM보다 먼저 가로챈다. bc-250 브리지에서 고른 곡을 로봇 스피커로 PCM 스트리밍한다
+   (아래 [기능 상세 4](#4-음악-재생-bc-250-브리지-연동)).
 
 ## 설정
 ```
@@ -75,12 +78,26 @@ chipper의 SDK 앱 경로가 로봇의 얼굴 등록 API를 그대로 노출한�
 `RequestEnrolledNames`(등록된 이름 조회), `UpdateEnrolledFaceByID`(이름 지정·변경), `EraseEnrolledFaceByID`(삭제).
 등록해 두면 로봇이 사람을 알아보고 이름으로 반응한다.
 
-### 4) 음악 재생은 **없다** (의도적)
+### 4) 음악 재생 (bc-250 브리지 연동)
 
-Vector의 인텐트 목록에 음악 재생이 없고, 이 스택에서도 넣지 않았다. 음악은
-[`stackchan-korean-robot`](https://github.com/keunseoksong/stackchan-korean-robot)(가사·LED·머리 자세)와
-[`local-voice-assistant`](https://github.com/keunseoksong/local-voice-assistant)(브리지 `/music/*`)가 담당한다.
-Vector는 **대화·표정·몸짓·놀이** 쪽에 집중한다.
+"음악 틀어줘", "노래 틀어줘" 처럼 말하면 **한 곡**이 로봇 스피커로 나온다. 곡 선택은 **bc-250 브리지**가 한다.
+내장 인텐트 목록에는 없는 기능이고, `chipper/pkg/wirepod/ttr/kgsim_cmds.go`의 `HandleMusicCommand`가 처리한다.
+
+1. STT 텍스트에 `음악·노래·뮤직·music`이 있고 `그만·꺼줘·중지·정지·멈춰` · `다음`이 없으면 음악 명령으로 판정한다
+   (`preqs/intent_graph.go`에서 **LLM보다 먼저** 처리해서 대화 경로로 새지 않게 한다).
+2. 요청어(`음악, 노래, 뮤직, 틀어줘, 틀어, 재생, 해줘, 좀`)를 걷어낸 나머지가 검색어가 된다.
+   예: "비 오는 날 노래 틀어줘" → `비 오는 날`
+3. 이전 스트림을 정리하고(`StopMusic()` + 브리지 `/music/stop`) "잠깐만, 곡 골라볼게."를 먼저 말한다
+   (TTS와 음악 스트림이 겹치지 않게).
+4. `POST {MUSIC_SERVER}/music/play` `{"query": …}` → 브리지가 후보를 추리고 **LLM이 한 곡**을 고른다
+   (`id / title / artist`).
+5. `GET /music/stream_pcm/{id}` 를 받아 Vector의 **ExternalAudioStreamPlayback**으로 흘려보낸다 —
+   16 kHz · 볼륨 100 · 1024바이트 청크를 32 ms 간격.
+
+- `MUSIC_SERVER` 환경변수로 주소를 바꿀 수 있고, 기본값이 bc-250 브리지다.
+- **다음 곡·중단은 음성으로 받지 않는다** — 트레이 메뉴의 `음악 중단`과 브리지 API로만 제어한다(의도적).
+- 한 번에 **한 곡**이고, 새 요청이 오면 이전 스트림을 끊고 다시 시작한다.
+
 
 ### 5) 연동 포트
 
@@ -150,7 +167,7 @@ Two layers:
 `bridge/vector_capture_proxy.py` is an optional Python helper that captures Vector's audio stream
 for debugging the STT path.
 
-### Korean patches carried in `chipper-src.zip`
+### Patches carried in `chipper-src.zip`
 
 1. **Intent language** — intent graph matches `ko-KR` keyphrases (2+ characters) instead of en-US only.
 2. **External STT language** — `preqs/server.go` forces the wire-pod "external STT" request language to
@@ -159,6 +176,9 @@ for debugging the STT path.
 3. **`kgsim.go` — no-response fix** — when a Korean reply does not end with a period, chipper answered
    `no response` (upstream splits on `.`). The patch falls back to the last line / EOF.
 4. **Auth check on `apiConfig.pastinitialsetup`** — required or the robot re-runs onboarding after reboot.
+5. **Music command + streaming** — `HandleMusicCommand` / `DoPlayMusic` / `StopMusic` in `kgsim_cmds.go`, hooked in
+   `intent_graph.go` before the LLM; the track chosen by the bc-250 bridge is streamed to the robot speaker
+   (see [feature 4](#4-music-playback-bc-250-bridge)).
 
 > Only the patch matters: the zip is a full source tree so it can be rebuilt standalone.
 
@@ -214,12 +234,28 @@ chipper's SDK-app path exposes the robot's face-enrolment API directly: `Request
 `UpdateEnrolledFaceByID` (assign/rename), `EraseEnrolledFaceByID` (delete). Once enrolled, the robot recognises
 people and reacts by name.
 
-#### 4) No music playback — by design
+#### 4) Music playback (bc-250 bridge)
 
-There is no music intent on Vector and none was added here. Music lives in
-[`stackchan-korean-robot`](https://github.com/keunseoksong/stackchan-korean-robot) (lyrics, LED, head pose) and
-[`local-voice-assistant`](https://github.com/keunseoksong/local-voice-assistant) (bridge `/music/*`).
-Vector is kept for conversation, expressions, movement and play.
+Say "play some music" and **one song** plays on the robot speaker; the **bc-250 bridge** picks the track.
+This is not in the built-in intent list — it is part of the chipper patch (`HandleMusicCommand` in
+`chipper/pkg/wirepod/ttr/kgsim_cmds.go`).
+
+1. If the transcript contains `음악 / 노래 / 뮤직 / music` and neither `그만 · 꺼줘 · 중지 · 정지 · 멈춰` nor `다음`,
+   it is treated as a music command — checked in `preqs/intent_graph.go` **before the LLM** so it never falls
+   through to the chat path.
+2. Request words (`음악, 노래, 뮤직, 틀어줘, 틀어, 재생, 해줘, 좀`) are stripped; the remainder becomes the query
+   (e.g. "비 오는 날 노래 틀어줘" -> `비 오는 날`).
+3. The previous stream is stopped (`StopMusic()` + bridge `/music/stop`) and the robot first says
+   "잠깐만, 곡 골라볼게." so speech and music never overlap.
+4. `POST {MUSIC_SERVER}/music/play` `{"query": …}` -> the bridge narrows the candidates and the **LLM picks one**
+   track (`id / title / artist`).
+5. `GET /music/stream_pcm/{id}` is streamed into the robot through **ExternalAudioStreamPlayback** —
+   16 kHz, volume 100, 1024-byte chunks every 32 ms.
+
+- `MUSIC_SERVER` overrides the address; the default is the bc-250 bridge.
+- **Next / stop are deliberately not voice commands** — they live in the tray menu (`음악 중단`) and the bridge API.
+- One song per request; a new request cuts the previous stream.
+
 
 #### 5) Ports
 
